@@ -1,0 +1,64 @@
+# AWS credentials — NEVER commit these
+.aws/
+credentials
+*.env
+
+# Large data files
+*.parquet
+*.npy
+*.pkl
+*.zip
+*.csv
+*.db
+
+# MIND dataset
+MINDsmall_*/
+MINDsmall_*.zip
+
+# Generated training data
+local_*.parquet
+local_*.npy
+local_*.csv
+train_interactions.parquet
+test_interactions.parquet
+user2idx.json
+article2idx.json
+idx2article.json
+simulated_user_logs.json
+model_metadata.json
+
+# MLflow
+mlruns/
+mlflow.db
+
+# Lambda layer build files
+lambda_layer/
+lambda_layer*.zip
+sklearn_layer/
+full_layer/
+full_layer*.zip
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.Python
+
+# Virtual environments
+venv/
+env/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Archive
+archive/
+archive.zip
