@@ -88,6 +88,11 @@ PROC_BUCKET  = 'news-recommender-processed-st126687'
 MODEL_BUCKET = 'news-recommender-models-st126687'
 
 SAMPLE_USERS = ['U13740', 'U91836', 'U73700', 'U34670', 'U8125', 'U52780']
+SOURCE_LABELS = {
+    'microsoft_mind': 'MIND Dataset',
+    'newsapi':        'Live News',
+    'unknown':        'Unknown',
+}
 
 # ── session state ─────────────────────────────────────────
 if 'clicked_articles'  not in st.session_state: st.session_state.clicked_articles = {}
@@ -247,7 +252,7 @@ with tab1:
                     f'<div class="article-abstract">{abstract}</div>'
                     f'<div class="article-meta">'
                     f'<span class="badge badge-category">{category}</span>'
-                    f'<span class="badge badge-source">{source}</span>'
+                    f'<span class="badge badge-source">{SOURCE_LABELS.get(source, source)}</span>'
                     f'{clicked_badge}'
                     f'</div>'
                     f'</div>',
