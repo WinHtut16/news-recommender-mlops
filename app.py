@@ -122,15 +122,15 @@ with st.sidebar:
     SVD Matrix Factorisation<br>
     KNN Content-Based ✓ deployed<br><br>
     <strong>Dataset</strong><br>
-    MIND Small (Microsoft)<br>
-    94,152 users · 9,251 articles
+    MIND Small + NewsAPI<br>
+    94,152 users · 74,653 articles
 </div>
 """, unsafe_allow_html=True)
 
     st.markdown("### Quick Test")
     quick_user = st.selectbox("Sample user", SAMPLE_USERS)
     quick_k    = st.slider("Recommendations", 1, 10, 5)
-    if st.button("Get Recommendations", type="primary", use_container_width=True):
+    if st.button("Get Recommendations", type="primary", width="stretch"):
         st.session_state.current_user     = quick_user
         st.session_state.clicked_articles = {}
         st.session_state.current_recs     = []
@@ -166,10 +166,10 @@ with tab1:
         k = st.number_input("# Results", min_value=1, max_value=20, value=5)
     with col3:
         st.markdown("<br>", unsafe_allow_html=True)
-        get_recs = st.button("Recommend →", type="primary", use_container_width=True)
+        get_recs = st.button("Recommend →", type="primary", width="stretch")
     with col4:
         st.markdown("<br>", unsafe_allow_html=True)
-        refresh = st.button("↺ Refresh", use_container_width=True)
+        refresh = st.button("↺ Refresh", width="stretch")
 
     if get_recs:
         st.session_state.clicked_articles = {}
@@ -235,7 +235,7 @@ with tab1:
         for i, article in enumerate(st.session_state.current_recs):
             art_id   = article.get('article_id', '')
             title    = article.get('title', 'Unknown')
-            abstract = article.get('abstract', '')
+            abstract = article.get('abstract', '') or article.get('description', '')
             category = article.get('category', 'general').lower()
             source   = article.get('source', 'unknown')
             is_clicked = art_id in st.session_state.clicked_articles
@@ -262,7 +262,7 @@ with tab1:
             with btn_col:
                 st.markdown("<br><br>", unsafe_allow_html=True)
                 if not is_clicked:
-                    if st.button("👆 Read", key=f"click_{art_id}_{i}", use_container_width=True):
+                    if st.button("👆 Read", key=f"click_{art_id}_{i}", width="stretch"):
                         with st.spinner("Recording..."):
                             try:
                                 click_resp = requests.post(
@@ -344,14 +344,14 @@ with tab2:
         "Service":      ["S3", "Lambda", "DynamoDB", "Glue", "API Gateway", "EventBridge", "CloudWatch"],
         "Monthly Cost": ["$0.00", "$0.00", "$0.00", "~$0.04", "$0.00", "$0.00", "$0.00"],
         "Free Tier":    ["✓ 5GB", "✓ 1M req", "✓ 25GB", "✗ No free tier", "✓ 1M req", "✓ Free", "✓ Free"],
-    }), use_container_width=True, hide_index=True)
+    }), width="stretch", hide_index=True)
 
 # ════════════════════════════════════════════════════════
 # TAB 3 — MODEL PERFORMANCE
 # ════════════════════════════════════════════════════════
 with tab3:
     st.markdown("### Model Evaluation Results")
-    st.markdown("Three models trained on MIND Small (276,399 train · 69,100 test interactions).")
+    st.markdown("Three models trained on MIND Small (276,399 train · 69,100 test interactions). KNN index extended with 64,653 deduplicated NewsAPI articles for live recommendations.")
 
     st.dataframe(pd.DataFrame({
         "Model":        ["Popularity Baseline", "SVD Matrix Factorisation", "KNN Content-Based ✓"],
@@ -360,7 +360,7 @@ with tab3:
         "Recall@10":    [0.0948, 0.0047, 0.0905],
         "Personalised": ["❌ Same for all", "✓ Per user", "✓ Per user + session"],
         "Deployed":     ["No", "No", "✅ Yes"],
-    }), use_container_width=True, hide_index=True)
+    }), width="stretch", hide_index=True)
 
     st.markdown("<br>", unsafe_allow_html=True)
     c1, c2 = st.columns(2)
@@ -436,7 +436,16 @@ with tab4:
             for col, tname in [(c1, 'article-embeddings'), (c2, 'user-vectors')]:
                 with col:
                     try:
-                        count = dynamo.Table(tname).scan(Select='COUNT').get('Count', 0)
+                        total = 0
+                        scan_resp = dynamo.Table(tname).scan(Select='COUNT')
+                        total += scan_resp.get('Count', 0)
+                        while 'LastEvaluatedKey' in scan_resp:
+                            scan_resp = dynamo.Table(tname).scan(
+                                Select='COUNT',
+                                ExclusiveStartKey=scan_resp['LastEvaluatedKey']
+                            )
+                            total += scan_resp.get('Count', 0)
+                        count = total
                         st.markdown(
                             f'<div class="metric-card">'
                             f'<span class="status-dot status-ok"></span>'
@@ -495,28 +504,44 @@ with tab4:
 
             st.markdown("<br>", unsafe_allow_html=True)
             st.markdown("#### Deployed Model")
+            # Show static model info since we use version-independent format
+            c1, c2, c3, c4 = st.columns(4)
+            for col, (val, lbl) in zip([c1, c2, c3, c4], [
+                ("KNN Content-Based", "Model"),
+                ("0.0507",            "nDCG@10"),
+                ("0.0140",            "Precision@5"),
+                ("0.0905",            "Recall@10"),
+            ]):
+                with col:
+                    st.markdown(
+                        f'<div class="metric-card">'
+                        f'<div class="value" style="font-size:1rem;padding-top:0.4rem">{val}</div>'
+                        f'<div class="label">{lbl}</div>'
+                        f'</div>',
+                        unsafe_allow_html=True
+                    )
+            # Show index size from S3
             try:
-                meta = json.loads(
-                    s3.get_object(Bucket=MODEL_BUCKET, Key='registry/model_metadata.json')['Body'].read()
+                ids_obj = s3.get_object(
+                    Bucket=MODEL_BUCKET,
+                    Key='registry/knn_article_ids.json'
                 )
-                m = meta.get('metrics', {})
-                c1, c2, c3, c4 = st.columns(4)
-                for col, (val, lbl) in zip([c1, c2, c3, c4], [
-                    ("KNN Content-Based",              "Model"),
-                    (f"{m.get('ndcg_at_10', 0):.4f}",      "nDCG@10"),
-                    (f"{m.get('precision_at_5', 0):.4f}",   "Precision@5"),
-                    (f"{m.get('recall_at_10', 0):.4f}",     "Recall@10"),
-                ]):
-                    with col:
-                        st.markdown(
-                            f'<div class="metric-card">'
-                            f'<div class="value" style="font-size:1rem;padding-top:0.4rem">{val}</div>'
-                            f'<div class="label">{lbl}</div>'
-                            f'</div>',
-                            unsafe_allow_html=True
-                        )
+                article_ids_list = json.loads(ids_obj['Body'].read())
+                mind_count   = sum(1 for a in article_ids_list if str(a).startswith('N'))
+                newsapi_count = len(article_ids_list) - mind_count
+                st.markdown("<br>", unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="metric-card" style="text-align:left">'
+                    f'<span class="status-dot status-ok"></span>'
+                    f'<strong>KNN Index</strong> — '
+                    f'{len(article_ids_list):,} total articles &nbsp;|&nbsp; '
+                    f'MIND: {mind_count:,} &nbsp;|&nbsp; '
+                    f'NewsAPI: {newsapi_count:,}'
+                    f'</div>',
+                    unsafe_allow_html=True
+                )
             except Exception as e:
-                st.error(str(e))
+                st.warning(f"Could not load index stats: {e}")
 
         except Exception as e:
             st.error(f"AWS connection error: {e}")
